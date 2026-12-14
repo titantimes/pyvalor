@@ -16,6 +16,16 @@ from log import logger
 load_dotenv()
 api_key = os.environ["API_KEY"]
 
+TIME_TRIALS = frozenset((
+    "Abyssal Aerobatics", "Autumnal Athletics", "Black Road Runaround",
+    "Bremmyn Bustle", "Citadel Sweep", "Dash Across the Dunes",
+    "Fast-Paced Pilgrimage", "Hazardous Hike", "Hyloch Hustle",
+    "Lexdale Lumber", "Llevigar Leg Day", "Mistwood March",
+    "Passing Past Pirates", "Rush Around the Ruins", "Sky-High Soar",
+    "South Canyon Competition", "Stygian Sprint", "Swampyard Scramble",
+    "Volcanic Venture",
+))
+
 class PlayerStatsTask(Task):
     idx = {'uuid': 0, 'firstjoin': 1, 'Decrepit Sewers': 2, 'Infested Pit': 3, 'Lost Sanctuary': 4, 'Underworld Crypt': 5, 
                'Sand-Swept Tomb': 6, 'Ice Barrows': 7, 'Undergrowth Ruins': 8, "Galleon's Graveyard": 9, 'Fallen Factory': 10, 
@@ -80,6 +90,43 @@ class PlayerStatsTask(Task):
     def guild_key(value):
         value = str(value or "").strip().casefold()
         return None if value in {"", "none", "null"} else value
+
+    @staticmethod
+    def timeTrialStatements(stats):
+        globaldata = stats.get("globalData")
+        if not isinstance(globaldata, dict) or "timeTrials" not in globaldata:
+            return []
+        trials = globaldata["timeTrials"]
+        if not isinstance(trials, dict) or not isinstance(trials.get("list"), dict):
+            raise ValueError("Invalid account-wide time trial data")
+
+        uuid = stats["uuid"]
+        records = []
+        for name, result in trials["list"].items():
+            if (
+                not isinstance(name, str) or not name or len(name) > 128
+                or not isinstance(result, dict)
+                or type(result.get("bestTime")) is not int or result["bestTime"] <= 0
+                or type(result.get("medals")) is not int or not 1 <= result["medals"] <= 4
+            ):
+                raise ValueError(f"Invalid time trial record for {name!r}")
+            records.extend((uuid, name, result["bestTime"], result["medals"]))
+
+        statements = [("DELETE FROM time_trial_records WHERE uuid = %s", (uuid,))]
+        if records:
+            placeholders = ",".join(["(%s, %s, %s, %s)"] * (len(records) // 4))
+            statements.append((
+                "INSERT INTO time_trial_records (uuid, trial_name, best_time, medals) VALUES " + placeholders,
+                records,
+            ))
+        statements.append(("DELETE FROM time_trial_totals WHERE uuid = %s", (uuid,)))
+        if set(trials["list"]) == TIME_TRIALS:
+            total = sum(result["bestTime"] for result in trials["list"].values())
+            statements.append((
+                "INSERT INTO time_trial_totals (uuid, total_time) VALUES (%s, %s)",
+                (uuid, total),
+            ))
+        return statements
 
     @staticmethod
     async def playerinG(guild, uuid):
@@ -611,6 +658,14 @@ class PlayerStatsTask(Task):
         if guild_log_row is not None:
             statements.append(("INSERT INTO guild_join_log VALUES (%s, %s, %s, %s, %s)", guild_log_row))
         Connection.execute_transaction(statements)
+        try:
+            trialstatements = PlayerStatsTask.timeTrialStatements(stats)
+            if trialstatements:
+                Connection.execute_transaction(trialstatements)
+        except (ValueError, KeyError):
+            logger.exception("Invalid time trial data for %s; retaining previous records", uuid)
+        except Exception:
+            logger.exception("Failed to update time trial records for %s", uuid)
         uuid_name.append((uuid, player))
         return True
 
