@@ -604,6 +604,7 @@ class PlayerStatsTask(Task):
                         
                         inserts_war_update.append((uuid, cl_name, warcount, cl_type))
                 else:
+                    inserts_war_deltas.append((uuid, cl_name, time.time(), warcount, cl_type))
                     inserts_war_update.append((uuid, cl_name, warcount, cl_type))
 
             dungeons = cl.get("dungeons", {}) or {}
