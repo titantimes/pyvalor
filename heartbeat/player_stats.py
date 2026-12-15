@@ -123,8 +123,8 @@ class PlayerStatsTask(Task):
         if set(trials["list"]) == TIME_TRIALS:
             total = sum(result["bestTime"] for result in trials["list"].values())
             statements.append((
-                "INSERT INTO time_trial_totals (uuid, total_time) VALUES (%s, %s)",
-                (uuid, total),
+                "INSERT INTO time_trial_totals (uuid, total_time, trial_count) VALUES (%s, %s, %s)",
+                (uuid, total, len(trials["list"])),
             ))
         return statements
 
