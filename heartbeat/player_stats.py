@@ -598,7 +598,10 @@ class PlayerStatsTask(Task):
                         if war_delta >= PlayerStatsTask.warsmooththresh:
                             last_timestamp = PlayerStatsTask.get_last_war_delta_timestamp(uuid, cl_name)
                             smoothed_war_deltas = PlayerStatsTask.create_smoothed_war_deltas(uuid, cl_name, cl_type, war_delta, curr_time, last_timestamp)
-                            inserts_war_deltas.extend(smoothed_war_deltas)
+                            if smoothed_war_deltas:
+                                inserts_war_deltas.extend(smoothed_war_deltas)
+                            else:
+                                inserts_war_deltas.append((uuid, cl_name, curr_time, war_delta, cl_type))
                         else:
                             inserts_war_deltas.append((uuid, cl_name, curr_time, war_delta, cl_type))
                         
